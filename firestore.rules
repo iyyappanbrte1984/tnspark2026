@@ -1,119 +1,116 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ===============================================================
-    // Assumed Data Model
-    // ===============================================================
-    //
-    // Collection: submissions
-    // Fields: udiseCode, schoolName, teacherName, submittedAt
-    //
-    // Collection: notifications
-    // Fields: title, message, type, createdAt, readBy, targetRoles
-    //
-    // Collection: announcements
-    // Fields: title, content, priority, createdAt
-    //
-    // Collection: resources
-    // Fields: title, category, type, description, url, createdAt
-    //
-    // Collection: users
-    // Fields: email, role, name, school
-    //
-    // ===============================================================
 
+    // =========================
     // Helper Functions
+    // =========================
     function isAuthenticated() {
       return request.auth != null;
     }
 
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function isAdmin() {
-      return isAuthenticated() && 
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
-         request.auth.token.email == "iyyanathi@gmail.com"); // Removed email_verified for easier debugging
+      return isAuthenticated() && getUserData().role == 'admin';
     }
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function hasOnlyAllowedFields(fields) {
-      return request.resource.data.keys().hasOnly(fields);
-    }
-
-    // Domain Validators
+    // =========================
+    // Validators
+    // =========================
     function isValidSubmission(data) {
       return data.keys().hasAll(['udiseCode', 'schoolName', 'submittedAt']) &&
-             data.udiseCode is string && data.udiseCode.size() > 0 && data.udiseCode.size() < 50 &&
-             data.schoolName is string && data.schoolName.size() > 0 && data.schoolName.size() < 200 &&
-             (!('teacherName' in data) || (data.teacherName is string && data.teacherName.size() < 100)) &&
-             data.submittedAt is timestamp;
+        data.udiseCode is string && data.udiseCode.size() > 0 && data.udiseCode.size() < 50 &&
+        data.schoolName is string && data.schoolName.size() > 0 && data.schoolName.size() < 200 &&
+        (!('teacherName' in data) || data.teacherName is string) &&
+        data.submittedAt is timestamp;
     }
 
     function isValidNotification(data) {
       return data.keys().hasAll(['title', 'message', 'type', 'createdAt']) &&
-             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
-             data.message is string && data.message.size() > 0 && data.message.size() < 2000 &&
-             data.type in ['info', 'success', 'warning', 'error'] &&
-             data.createdAt is timestamp;
+        data.title is string &&
+        data.message is string &&
+        data.type in ['info', 'success', 'warning', 'error'] &&
+        data.createdAt is timestamp;
     }
 
     function isValidAnnouncement(data) {
       return data.keys().hasAll(['title', 'content', 'priority', 'createdAt']) &&
-             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
-             data.content is string && data.content.size() > 0 && data.content.size() < 10000 &&
-             data.priority in ['Low', 'Medium', 'High'] &&
-             data.createdAt is timestamp;
+        data.title is string &&
+        data.content is string &&
+        data.priority in ['Low', 'Medium', 'High'] &&
+        data.createdAt is timestamp;
     }
 
     function isValidResource(data) {
       return data.keys().hasAll(['title', 'category', 'type', 'url', 'createdAt']) &&
-             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
-             data.category is string && data.category.size() < 100 &&
-             data.type is string && data.type.size() < 50 &&
-             data.url is string && data.url.size() < 2000 &&
-             data.createdAt is timestamp;
+        data.title is string &&
+        data.category is string &&
+        data.type is string &&
+        data.url is string &&
+        data.createdAt is timestamp;
     }
 
     function isValidUser(data) {
       return data.keys().hasAll(['email', 'role']) &&
-             data.email is string && data.email.size() < 200 &&
-             data.role in ['admin', 'teacher', 'student'] &&
-             (!('name' in data) || (data.name is string && data.name.size() < 100)) &&
-             (!('school' in data) || (data.school is string && data.school.size() < 200));
+        data.email is string &&
+        data.role in ['admin', 'teacher', 'student'];
     }
 
-    // Collection Rules
-    match /submissions/{submissionId} {
-      allow read: if true;
-      allow create: if isValidSubmission(request.resource.data);
+    // =========================
+    // COLLECTION RULES
+    // =========================
+
+    match /submissions/{id} {
+      allow read: if isAuthenticated(); // 🔒 FIXED
+      allow create: if isAuthenticated() && isValidSubmission(request.resource.data);
       allow update, delete: if isAdmin();
     }
 
-    match /notifications/{notificationId} {
-      allow read: if true;
-      allow create: if isAuthenticated(); // Allow any logged in user to create notifications (e.g. for submissions)
-      allow update: if isAuthenticated() && 
-                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']);
+    match /notifications/{id} {
+      allow read: if isAuthenticated(); // 🔒 FIXED
+
+      // Only admin can create
+      allow create: if isAdmin() && isValidNotification(request.resource.data);
+
+      // Users can mark as read only
+      allow update: if isAuthenticated() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']);
+
       allow delete: if isAdmin();
     }
 
-    match /announcements/{announcementId} {
-      allow read: if true;
-      allow create, update, delete: if isAdmin() && isValidAnnouncement(request.resource.data);
+    match /announcements/{id} {
+      allow read: if true; // public info is OK
+      allow create, update, delete: if isAdmin() &&
+        isValidAnnouncement(request.resource.data);
     }
 
-    match /resources/{resourceId} {
-      allow read: if true;
-      allow create, update, delete: if isAdmin() && isValidResource(request.resource.data);
+    match /resources/{id} {
+      allow read: if true; // public learning resources
+      allow create, update, delete: if isAdmin() &&
+        isValidResource(request.resource.data);
     }
 
     match /users/{userId} {
       allow read: if isAuthenticated();
-      allow create: if isValidUser(request.resource.data) && 
-                      (isOwner(userId) && request.resource.data.role != 'admin' || isAdmin());
-      allow update: if isValidUser(request.resource.data) && 
-                      (isOwner(userId) && request.resource.data.role == resource.data.role || isAdmin());
+
+      // User creates own profile (NOT admin)
+      allow create: if isOwner(userId) &&
+        isValidUser(request.resource.data) &&
+        request.resource.data.role != 'admin';
+
+      // User updates own profile but cannot change role
+      allow update: if isOwner(userId) &&
+        isValidUser(request.resource.data) &&
+        request.resource.data.role == resource.data.role;
+
       allow delete: if isAdmin();
     }
   }
