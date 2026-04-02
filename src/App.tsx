@@ -25,9 +25,11 @@ import { ContactSection } from './components/ContactSection';
 import { LoginPage } from './components/LoginPage';
 import { SparkChampSection } from './components/SparkChampSection';
 import { SchoolAbstract } from './components/SchoolAbstract';
-import { NotificationCenter } from './components/NotificationCenter';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { UserBadge } from './UserBadge';
+import { FloatingActions } from './components/FloatingActions';
+import { NotificationCenter } from './components/NotificationCenter'; // path must be correct
+
+
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('home');
@@ -280,9 +282,7 @@ export default function App() {
         </footer>
 
         {/* Existing floating NotificationCenter */}
-        <div className="fixed bottom-8 right-8 z-50">
-          <NotificationCenter />
-        </div>
+        <FloatingActions />
       </div>
     </ErrorBoundary>
   );

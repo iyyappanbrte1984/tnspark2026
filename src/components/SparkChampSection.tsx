@@ -182,68 +182,78 @@ export const SparkChampSection = () => {
     }));
   };
 
-  const generateSinglePDF = async (classId: string, shouldDownload = true) => {
-    const previousTab = activeClassTab;
-    
-    setIsGenerating(true);
-    
-    try {
-      // Ensure we are on the right tab for the ref to capture the correct data
-      if (activeClassTab !== classId) {
-        setActiveClassTab(classId);
-      }
-      
-      // Always wait a bit for the UI to settle and images to load
-      await new Promise(resolve => setTimeout(resolve, 500));
+const generateSinglePDF = async (classId: string, shouldDownload = true) => {
+  const previousTab = activeClassTab;
+  setIsGenerating(true);
 
-      if (!pdfRef.current) {
-        throw new Error('Preview element not found');
-      }
-      
-      const canvas = await html2canvas(pdfRef.current, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: true,
-        backgroundColor: '#ffffff',
-      });
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4'
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-      
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
-      
-      const fileName = `SPARKCHAMP_${teacherInfo.udiseCode || 'SCHOOL'}_Class_${classId}.pdf`;
-      
-      if (shouldDownload) {
-        const blob = pdf.output('blob');
-        saveAs(blob, fileName);
-      }
-      
-      // If we switched tabs, switch back
-      if (previousTab !== classId) {
-        setActiveClassTab(previousTab);
-      }
-      
-      return { pdf, fileName, blob: pdf.output('blob') };
-    } catch (error) {
-      console.error('PDF generation failed:', error);
-      alert('PDF Generation failed. Please try again. Error: ' + (error instanceof Error ? error.message : String(error)));
-      if (previousTab !== classId) {
-        setActiveClassTab(previousTab);
-      }
-      return null;
-    } finally {
-      setIsGenerating(false);
+  try {
+    if (activeClassTab !== classId) {
+      setActiveClassTab(classId);
+      await new Promise(resolve => setTimeout(resolve, 700));
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 700));
     }
-  };
+
+    if (!pdfRef.current) {
+      throw new Error('Preview element not found');
+    }
+
+    const canvas = await html2canvas(pdfRef.current, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#ffffff',
+      scrollY: -window.scrollY,
+      windowWidth: pdfRef.current.scrollWidth,
+      windowHeight: pdfRef.current.scrollHeight
+    });
+
+    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+    const pdf = new jsPDF('p', 'mm', 'a4');
+
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const imgWidth = pageWidth;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    let heightLeft = imgHeight;
+    let position = 0;
+
+    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+
+    while (heightLeft > 0) {
+      position = heightLeft - imgHeight;
+      pdf.addPage();
+      pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+    }
+
+    const fileName = `SPARKCHAMP_${teacherInfo.udiseCode || 'SCHOOL'}_Class_${classId}.pdf`;
+
+    if (shouldDownload) {
+      const blob = pdf.output('blob');
+      saveAs(blob, fileName);
+    }
+
+    if (previousTab !== classId) {
+      setActiveClassTab(previousTab);
+    }
+
+    return { pdf, fileName, blob: pdf.output('blob') };
+  } catch (error) {
+    console.error('PDF generation failed:', error);
+    alert('PDF Generation failed. Please try again. Error: ' + (error instanceof Error ? error.message : String(error)));
+
+    if (previousTab !== classId) {
+      setActiveClassTab(previousTab);
+    }
+
+    return null;
+  } finally {
+    setIsGenerating(false);
+  }
+};
 
   const handlePDFUpload = (classId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -316,41 +326,65 @@ export const SparkChampSection = () => {
   };
 
   const sendEmailToSalem = async () => {
-    if (!uploadedZip) {
-      alert('Please upload the generated ZIP folder first.');
-      return;
-    }
+  if (!uploadedZip) {
+    alert('Please upload the generated ZIP folder first.');
+    return;
+  }
 
-    try {
-      // Record submission in Firestore
-      await addDoc(collection(db, 'submissions'), {
-        udiseCode: teacherInfo.udiseCode,
-        schoolName: teacherInfo.school,
-        teacherName: teacherInfo.name,
-        submittedAt: serverTimestamp()
-      });
+  if (!teacherInfo.udiseCode) {
+    alert('Please select the UDISE code in Step 1.');
+    setActiveStep(1);
+    return;
+  }
 
-      // Create a notification
-      await createNotification(
-        'New Submission Received',
-        `${teacherInfo.school} (${teacherInfo.udiseCode}) has submitted their SPARKCHAMP projects.`,
-        'success',
-        ['admin']
-      );
+  if (!teacherInfo.school) {
+    alert('School name is missing. Please reselect the UDISE code in Step 1.');
+    setActiveStep(1);
+    return;
+  }
 
-      const classesMentioned = teacherInfo.schoolType === 'Middle' ? '6, 7, and 8' : '6, 7, 8, and 9';
-      const email = 'dietslmtnspark@gmail.com';
-      const subject = `SPARKCHAMP Projects Submission - ${teacherInfo.udiseCode} - ${teacherInfo.school}`;
-      const body = `Respected Sir/Madam,\n\nI am submitting the SPARKCHAMP projects for classes ${classesMentioned} from ${teacherInfo.school} (UDISE: ${teacherInfo.udiseCode}).\n\nTeacher Name: ${teacherInfo.name}\nBlock: ${teacherInfo.block}\nDistrict: ${teacherInfo.district}\n\nPlease find the attached ZIP folder containing the project reports.\n\nRegards,\n${teacherInfo.name}`;
-      
-      const mailtoUrl = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      window.location.href = mailtoUrl;
-      setShowEmailModal(true);
-    } catch (error) {
-      console.error('Error recording submission:', error);
-      alert('Failed to record submission. Please try again.');
-    }
-  };
+  if (!teacherInfo.name.trim()) {
+    alert('Please enter teacher name in Step 1.');
+    setActiveStep(1);
+    return;
+  }
+
+  try {
+    await addDoc(collection(db, 'submissions'), {
+      udiseCode: teacherInfo.udiseCode,
+      schoolName: teacherInfo.school,
+      teacherName: teacherInfo.name.trim(),
+      submittedAt: serverTimestamp()
+    });
+
+    const classesMentioned =
+      teacherInfo.schoolType === 'Middle' ? '6, 7, and 8' : '6, 7, 8, and 9';
+
+    const email = 'dietslmtnspark@gmail.com';
+    const subject = `SPARKCHAMP Projects Submission - ${teacherInfo.udiseCode} - ${teacherInfo.school}`;
+    const body = `Respected Sir/Madam,
+
+I am submitting the SPARKCHAMP projects for classes ${classesMentioned} from ${teacherInfo.school} (UDISE: ${teacherInfo.udiseCode}).
+
+Teacher Name: ${teacherInfo.name.trim()}
+Block: ${teacherInfo.block}
+District: ${teacherInfo.district}
+
+Please find the attached ZIP folder containing the project reports.
+
+Regards,
+${teacherInfo.name.trim()}`;
+
+    const mailtoUrl = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+    window.location.href = mailtoUrl;
+    setShowEmailModal(true);
+  } catch (error) {
+    console.error('Error recording submission:', error);
+    alert('Failed to record submission. Please try again.');
+  }
+};
+
 
   const currentProject = projects[activeClassTab];
 
@@ -713,12 +747,18 @@ export const SparkChampSection = () => {
                       (Students should paste their printed screenshot, draw their Turtle Art/Maze solution, or write their Python code in this box)
                     </div>
                     
-                    <div className="border-2 border-dashed border-slate-200 rounded-lg min-h-[250px] flex flex-col items-center justify-center p-4">
+                    <div className="border-2 border-dashed border-slate-200 rounded-lg p-4 min-h-[250px]">
                       {currentProject.images.length > 0 ? (
-                        <div className="grid grid-cols-2 gap-4 w-full h-full">
-                          {currentProject.images.slice(0, 2).map((img, i) => (
-                            <img key={i} src={img} className="max-h-[200px] w-full object-contain mx-auto" />
-                          ))}
+                        <div className="grid grid-cols-1 gap-4 w-full">
+                          {currentProject.images.map((img, i) => (
+  <img
+    key={i}
+    src={img}
+    alt={`Project output ${i + 1}`}
+    className="w-full object-contain mx-auto border border-slate-200 rounded"
+  />
+))}
+
                         </div>
                       ) : (
                         <div className="text-[10px] font-bold text-slate-300 uppercase tracking-widest">
@@ -875,13 +915,15 @@ export const SparkChampSection = () => {
                 </div>
               </div>
 
-              <button 
-                onClick={sendEmailToSalem}
-                className="w-full bg-slate-900 text-white font-bold py-5 rounded-3xl hover:bg-slate-800 transition-all shadow-xl shadow-slate-900/20 flex items-center justify-center gap-3"
-              >
-                <Send className="w-6 h-6" />
-                Send Email to SALEM
-              </button>
+              <button
+  onClick={sendEmailToSalem}
+  disabled={!uploadedZip || !teacherInfo.udiseCode || !teacherInfo.school || !teacherInfo.name.trim()}
+  className="w-full bg-slate-900 text-white font-bold py-5 rounded-3xl hover:bg-slate-800 transition-all shadow-xl shadow-slate-900/20 flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+>
+  <Send className="w-6 h-6" />
+  Send Email to SALEM
+</button>
+
               
               <div className="mt-8 p-4 bg-slate-50 rounded-2xl border border-slate-100 text-left">
                 <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Recipient Information</div>
