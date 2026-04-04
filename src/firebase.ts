@@ -14,6 +14,8 @@ import {
   orderBy,
   serverTimestamp,
   Timestamp,
+  doc,
+  setDoc,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -107,4 +109,6 @@ export {
   orderBy,
   serverTimestamp,
   Timestamp,
+  doc,
+  setDoc,
 };

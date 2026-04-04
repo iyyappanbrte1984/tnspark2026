@@ -16,7 +16,9 @@ import html2canvas from 'html2canvas';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { SCHOOLS } from '../constants';
-import { db, collection, addDoc, serverTimestamp } from '../firebase';
+import '../sparkchamp-html2canvas-fix.css';
+import { db, collection, onSnapshot, query, orderBy, handleFirestoreError, OperationType, addDoc, serverTimestamp } from '../firebase';
+
 
 import type { ProjectData } from '../features/sparkchamp/sparkchamp.types';
 import {
@@ -780,16 +782,16 @@ ${teacherInfo.name.trim()}`;
             <div className="relative">
               <div className="sticky top-24">
                 <div
-                  ref={pdfRef}
-                  className="bg-white shadow-2xl rounded-sm overflow-hidden border border-slate-200 mx-auto relative text-slate-900"
-                  style={{
-                    width: '100%',
-                    maxWidth: '595px',
-                    minHeight: '842px',
-                    padding: '40px',
-                    fontFamily: 'serif'
-                  }}
-                >
+  ref={pdfRef}
+  className="sparkchamp-pdf-root bg-white shadow-2xl rounded-sm overflow-hidden border border-slate-200 mx-auto relative text-slate-900"
+  style={{
+    width: '100%',
+    maxWidth: '595px',
+    minHeight: '842px',
+    padding: '40px',
+    fontFamily: 'serif',
+  }}
+>
                   <div className="text-center mb-8">
                     <div className="text-sm font-bold uppercase tracking-widest mb-1">
                       SPARKCHAMP Competition

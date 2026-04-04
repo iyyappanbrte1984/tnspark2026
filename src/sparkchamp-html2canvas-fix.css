@@ -1,0 +1,14 @@
+/* TEMP fix for html2canvas – override OKLCH shadows with rgba */
+
+:root {
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+
+/* Also kill shadows inside the PDF area */
+.sparkchamp-pdf-root,
+.sparkchamp-pdf-root * {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}

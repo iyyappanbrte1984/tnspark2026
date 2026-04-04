@@ -1,11 +1,15 @@
-import { collection, addDoc, serverTimestamp } from '../../firebase';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import type {
   TeacherInfo,
   SubmissionPayload,
   SubmissionResult,
 } from './sparkchamp.types';
-import { validateTeacherInfo, validateZipReady, getErrorMessage } from './sparkchamp.validators';
+import {
+  validateTeacherInfo,
+  validateZipReady,
+  getErrorMessage,
+} from './sparkchamp.validators';
 
 const SUBMISSION_COLLECTION = 'submissions';
 const RECIPIENT_EMAIL = 'dietslmtnspark@gmail.com';
@@ -25,7 +29,7 @@ export const buildSubmissionPayload = (
     block: teacherInfo.block,
     district: teacherInfo.district,
     zipFileName: uploadedZip?.name || '',
-    submittedAt: serverTimestamp()
+    submittedAt: serverTimestamp(),
   };
 };
 
@@ -67,7 +71,7 @@ export const recordSubmissionSafely = async (
     console.error('Submission record failed:', error);
     return {
       ok: false,
-      error: getErrorMessage(error)
+      error: getErrorMessage(error),
     };
   }
 };
@@ -82,7 +86,7 @@ export const submitSparkChamp = async (
       ok: false,
       openEmail: false,
       message: teacherValidation.message,
-      step: teacherValidation.step
+      step: teacherValidation.step,
     };
   }
 
@@ -92,7 +96,7 @@ export const submitSparkChamp = async (
       ok: false,
       openEmail: false,
       message: zipValidation.message,
-      step: zipValidation.step
+      step: zipValidation.step,
     };
   }
 
@@ -105,13 +109,13 @@ export const submitSparkChamp = async (
       openEmail: true,
       mailtoUrl,
       message: `Mail app opened, but database record was not saved. Reason: ${dbResult.error || 'Unknown error'}`,
-      dbError: dbResult.error
+      dbError: dbResult.error,
     };
   }
 
   return {
     ok: true,
     openEmail: true,
-    mailtoUrl
+    mailtoUrl,
   };
 };
